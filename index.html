@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Checklist de Visita ao PDV — EasyChef</title>
+<style>
+  :root{
+    --bg:#EEF3F5; --surface:#FFFFFF; --surface-2:#F6FAFB;
+    --ink:#10242E; --muted:#5A6B73; --line:#D7E3E8;
+    --primary:#1278A0; --primary-d:#0C5C7D; --teal:#0FA3B1;
+    --good:#1C9C68; --good-bg:#E6F4ED;
+    --bad:#D2544A; --bad-bg:#FBEBE9;
+    --na:#8A99A0; --na-bg:#EEF1F2;
+    --amber:#D9892A; --amber-bg:#FBF1E2;
+    --shadow:0 1px 2px rgba(16,36,46,.06),0 6px 18px rgba(16,36,46,.06);
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.45;
+    -webkit-font-smoothing:antialiased; font-size:16px;
+    padding-bottom:96px;
+  }
+  /* ---------- Sticky live score ---------- */
+  .scorebar{
+    position:sticky; top:0; z-index:50;
+    background:linear-gradient(135deg,var(--primary-d),var(--primary));
+    color:#fff; padding:14px 16px calc(12px + env(safe-area-inset-bottom,0)); 
+    box-shadow:0 4px 14px rgba(12,92,125,.25);
+  }
+  .scorebar .row{display:flex; align-items:center; gap:14px; max-width:760px; margin:0 auto}
+  .ring{position:relative; width:64px; height:64px; flex:0 0 64px}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .pct{position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-weight:800; font-size:18px; letter-spacing:-.5px}
+  .scoremeta{flex:1; min-width:0}
+  .scoremeta h1{font-size:14px; margin:0 0 2px; font-weight:700; letter-spacing:.2px}
+  .scoremeta .sub{font-size:12.5px; opacity:.9; display:flex; gap:10px; flex-wrap:wrap}
+  .badge-store{display:inline-flex; align-items:center; gap:5px; font-weight:700; font-size:12px;
+    padding:3px 9px; border-radius:999px; background:rgba(255,255,255,.16)}
+  .badge-store.ok{background:#16805330; box-shadow:inset 0 0 0 1px #7fe3b6}
+  /* ---------- Layout ---------- */
+  main{max-width:760px; margin:0 auto; padding:16px 14px}
+  .intro{font-size:13px; color:var(--muted); margin:2px 4px 14px}
+  section.card{
+    background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+    margin:0 0 14px; box-shadow:var(--shadow); overflow:hidden;
+  }
+  .card > header{
+    display:flex; align-items:center; gap:10px; padding:14px 16px; cursor:pointer;
+    user-select:none; background:var(--surface);
+  }
+  .card > header:focus-visible{outline:3px solid var(--teal); outline-offset:-3px}
+  .card > header .ix{
+    flex:0 0 26px; height:26px; border-radius:8px; display:flex; align-items:center; justify-content:center;
+    background:var(--surface-2); color:var(--primary); font-weight:800; font-size:13px; border:1px solid var(--line);
+  }
+  .card > header h2{font-size:15.5px; margin:0; font-weight:700; flex:1}
+  .card > header .secscore{font-size:12px; font-weight:700; color:var(--muted); white-space:nowrap}
+  .card > header .chev{flex:0 0 auto; transition:transform .2s; color:var(--muted)}
+  .card.collapsed .chev{transform:rotate(-90deg)}
+  .card.collapsed .body{display:none}
+  .body{padding:4px 16px 18px; border-top:1px solid var(--line)}
+  /* ---------- Fields ---------- */
+  .field{margin:14px 0 0}
+  .field:first-child{margin-top:14px}
+  label.lbl{display:block; font-size:13.5px; font-weight:600; margin-bottom:6px}
+  .hint{font-size:12px; color:var(--muted); font-weight:400; margin-bottom:6px}
+  input[type=text], input[type=tel], input[type=number], input[type=date], select, textarea{
+    width:100%; padding:11px 12px; font-size:15px; font-family:inherit; color:var(--ink);
+    background:var(--surface-2); border:1px solid var(--line); border-radius:10px; outline:none;
+  }
+  input:focus, select:focus, textarea:focus{border-color:var(--primary); box-shadow:0 0 0 3px #1278a022}
+  textarea{min-height:64px; resize:vertical}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+  @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+  .req::after{content:" *"; color:var(--bad)}
+  /* ---------- Scored item (Conforme / Não / N/A) ---------- */
+  .item{padding:12px 0; border-bottom:1px dashed var(--line)}
+  .item:last-child{border-bottom:none}
+  .item .q{font-size:14px; margin-bottom:8px; display:flex; gap:8px; align-items:flex-start}
+  .item .q .pts{flex:0 0 auto; font-size:11px; font-weight:700; color:var(--primary);
+    background:var(--surface-2); border:1px solid var(--line); padding:1px 7px; border-radius:999px; margin-top:1px}
+  .seg{display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px}
+  .seg button{
+    appearance:none; border:1px solid var(--line); background:var(--surface); color:var(--muted);
+    padding:9px 4px; font-size:13px; font-weight:700; border-radius:9px; cursor:pointer; font-family:inherit;
+    transition:.12s;
+  }
+  .seg button:active{transform:scale(.97)}
+  .seg button.on[data-v="C"]{background:var(--good-bg); border-color:var(--good); color:var(--good)}
+  .seg button.on[data-v="N"]{background:var(--bad-bg); border-color:var(--bad); color:var(--bad)}
+  .seg button.on[data-v="X"]{background:var(--na-bg); border-color:var(--na); color:var(--na)}
+  /* ---------- Competitor module ---------- */
+  .cat{border:1px solid var(--line); border-radius:12px; margin-top:12px; overflow:hidden; background:var(--surface-2)}
+  .cat > .cathead{display:flex; align-items:center; gap:10px; padding:11px 13px; cursor:pointer; user-select:none}
+  .cat > .cathead .name{font-weight:700; font-size:14.5px; flex:1}
+  .cat > .cathead .count{font-size:11px; font-weight:700; color:#fff; background:var(--teal);
+    border-radius:999px; padding:2px 8px; min-width:20px; text-align:center; opacity:0; transition:.15s}
+  .cat > .cathead .count.show{opacity:1}
+  .cat .catbody{display:none; padding:2px 13px 14px}
+  .cat.open .catbody{display:block}
+  .cat.open .cathead .chev{transform:rotate(0)}
+  .cat .cathead .chev{transform:rotate(-90deg); transition:.2s; color:var(--muted)}
+  .brandgrid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px}
+  @media(max-width:480px){.brandgrid{grid-template-columns:1fr}}
+  .brandchk{display:flex; align-items:center; gap:9px; padding:10px 11px; background:var(--surface);
+    border:1px solid var(--line); border-radius:10px; cursor:pointer; font-size:14px; font-weight:600}
+  .brandchk input{width:18px; height:18px; accent-color:var(--primary); flex:0 0 auto}
+  .brandchk.checked{border-color:var(--primary); background:#1278a00d}
+  .brandpanel{margin:8px 0 0; padding:12px; border-left:3px solid var(--teal);
+    background:var(--surface); border-radius:0 10px 10px 0; border:1px solid var(--line); border-left-width:3px}
+  .brandpanel .pname{font-weight:800; font-size:13px; color:var(--primary-d); margin-bottom:8px;
+    text-transform:uppercase; letter-spacing:.4px}
+  .addbrand{margin-top:10px; display:flex; gap:8px}
+  .addbrand input{flex:1}
+  /* ---------- Opportunities ---------- */
+  .opp{border:1px solid var(--line); border-radius:12px; padding:12px; margin-top:12px; background:var(--surface-2); position:relative}
+  .opp .del{position:absolute; top:8px; right:8px; background:none; border:none; color:var(--bad);
+    font-size:18px; cursor:pointer; line-height:1; padding:4px 8px; border-radius:8px}
+  .opp .del:hover{background:var(--bad-bg)}
+  .prio-Alta{color:var(--bad); font-weight:700}
+  /* ---------- Buttons ---------- */
+  .btn{appearance:none; border:none; border-radius:11px; font-family:inherit; font-weight:700; font-size:14px;
+    padding:11px 16px; cursor:pointer; display:inline-flex; align-items:center; gap:7px; justify-content:center}
+  .btn-primary{background:var(--primary); color:#fff}
+  .btn-primary:active{background:var(--primary-d)}
+  .btn-ghost{background:var(--surface); color:var(--primary); border:1px solid var(--line)}
+  .btn-block{width:100%}
+  /* ---------- Action dock ---------- */
+  .dock{position:fixed; left:0; right:0; bottom:0; z-index:60;
+    background:rgba(255,255,255,.92); backdrop-filter:blur(8px); border-top:1px solid var(--line);
+    padding:10px 14px calc(10px + env(safe-area-inset-bottom,0))}
+  .dock .row{max-width:760px; margin:0 auto; display:flex; gap:10px}
+  .dock .row .btn{flex:1}
+  .savehint{max-width:760px; margin:6px auto 0; font-size:11.5px; color:var(--muted); text-align:center}
+  /* ---------- Misc ---------- */
+  .gpsbox{display:flex; align-items:center; gap:10px; margin-top:6px}
+  .gpsbox .val{font-size:12.5px; color:var(--muted)}
+  .toast{position:fixed; left:50%; bottom:88px; transform:translateX(-50%) translateY(20px);
+    background:var(--ink); color:#fff; padding:11px 18px; border-radius:11px; font-size:13.5px; font-weight:600;
+    opacity:0; pointer-events:none; transition:.25s; z-index:80; max-width:90%; text-align:center}
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+  .missing{border-color:var(--bad)!important; box-shadow:0 0 0 3px var(--bad-bg)!important}
+  details.help{margin:0 4px 16px; font-size:13px; color:var(--muted)}
+  details.help summary{cursor:pointer; font-weight:600; color:var(--primary)}
+  details.help div{margin-top:8px; line-height:1.5}
+</style>
+</head>
+<body>
+
+<div class="scorebar">
+  <div class="row">
+    <div class="ring">
+      <svg width="64" height="64" viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="7"/>
+        <circle id="ringFill" cx="32" cy="32" r="27" fill="none" stroke="#fff" stroke-width="7"
+          stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="169.6"/>
+      </svg>
+      <div class="pct" id="scorePct">—</div>
+    </div>
+    <div class="scoremeta">
+      <h1>Score de Execução EasyChef</h1>
+      <div class="sub">
+        <span id="scoreItems">0 itens avaliados</span>
+        <span class="badge-store" id="storeBadge">Loja Perfeita: pendente</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<main>
+  <p class="intro">Preencha durante a visita. Os dados ficam salvos no aparelho automaticamente (funciona offline). Ao final, exporte os arquivos para subir no Power BI.</p>
+
+  <details class="help">
+    <summary>Como funciona a pontuação e a exportação</summary>
+    <div>
+      Cada item vale os pontos indicados. <b>Conforme</b> soma os pontos, <b>Não conforme</b> soma zero e <b>N/A</b> sai da conta (não penaliza). O score no topo é o total ponderado.<br><br>
+      Ao exportar, são gerados 3 arquivos ligados por <b>visita_id</b>: <b>visitas.csv</b> (cabeçalho + checklist + scores), <b>concorrencia.csv</b> (uma linha por marca avaliada) e <b>oportunidades.csv</b>. No Power BI, relacione os três por <b>visita_id</b>.
+    </div>
+  </details>
+
+  <!-- Sections are injected by JS -->
+  <div id="form"></div>
+
+</main>
+
+<div class="dock">
+  <div class="row">
+    <button class="btn btn-ghost" id="btnClear">Limpar visita</button>
+    <button class="btn btn-primary" id="btnExport">Exportar para Power BI</button>
+  </div>
+  <div class="savehint" id="saveHint">Rascunho salvo automaticamente</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================================
+   CONFIGURAÇÃO  — edite aqui as listas (canais, regionais, categorias, marcas)
+   ========================================================================= */
+const CONFIG = {
+  canais: ["Supermercado/Varejo","Atacarejo","Conveniência","Food Service","Distribuidor","Outro"],
+  regionais: ["Sul","Sudeste","Centro-Oeste","Nordeste","Norte"],
+
+  // Categorias EasyChef e as marcas concorrentes mais comuns em cada uma.
+  // Ajuste livremente — você também pode adicionar marcas avulsas direto no formulário.
+  marcasPorCategoria: {
+    "Batata":     ["McCain","Bem Brasil","UAI","Aurora","Golden Foods","Lar"],
+    "Petiscos":   ["Seara","Sadia","Perdigão","Aurora","Frangosul"],
+    "Pescados":   ["Costa Sul","Pescador","Leardini","Camil"],
+    "Vegetais":   ["Vapza","Bonduelle","Da Terrinha","Pratigel"],
+    "Frutas":     ["Polpa Norte","De Marchi","Frutomix"],
+    "Congelados": ["Seara","Sadia","Perdigão","Aurora","Forno de Minas"]
+  },
+
+  shareOpcoes: ["Fraco (<10%)","Médio (10–20%)","Forte (20–40%)","Dominante (>40%)"],
+  ativacaoOpcoes: ["Não","Sim – básico","Sim – destaque"],
+  prioridades: ["Alta","Média","Baixa"],
+  responsaveis: ["Trade Marketing","Distribuidor","Repositor","Loja","Outro"],
+  oppTipos: ["Reposição/Estoque","Materiais de PDV","Planograma","Novo SKU","Precificação","Campanha","Treinamento","Outro"],
+
+  // Checklist pontuado (espelha o seu Google Forms)
+  checklist: [
+    { secao:"Planograma e exposição no freezer", itens:[
+      ["Planograma EasyChef está sendo seguido corretamente",4],
+      ["Sequência de categorias respeitada (congelados, frutas, vegetais, petiscos, pescados, batata)",3],
+      ["SKUs posicionados na altura dos olhos nas categorias prioritárias",3],
+      ["Facing mínimo por SKU respeitado",2],
+      ["Organização e limpeza do freezer adequadas",2],
+      ["Visibilidade da marca EasyChef satisfatória dentro do freezer",3],
+    ]},
+    { secao:"Presença de mix e abastecimento", itens:[
+      ["Todos os SKUs cadastrados estão expostos no freezer",4],
+      ["Ausência de ruptura nos SKUs prioritários",4],
+      ["Estoque de reserva disponível no depósito",2],
+      ["FIFO aplicado (primeiro que entra, primeiro que sai)",2],
+      ["Produtos abastecidos até a capacidade da gôndola / freezer",2],
+      ["Cobertura de estoque dentro do parâmetro acordado",2],
+    ]},
+    { secao:"Share de freezer", itens:[
+      ["EasyChef ocupa espaço proporcional ao seu mix no freezer",3],
+      ["Há oportunidade de ganho de espaço identificada",2],
+      ["EasyChef está competitiva na exposição frente aos concorrentes",3],
+      ["Não há produto de concorrente ocupando espaço acordado para EasyChef",3],
+    ]},
+    { secao:"Precificação e comunicação", itens:[
+      ["Todos os produtos com etiqueta de preço visível e legível",3],
+      ["Preço compatível com política comercial vigente",3],
+      ["Comunicação de oferta / promoção afixada corretamente (se aplicável)",2],
+      ["Ausência de divergência de preço entre etiqueta e caixa",2],
+    ]},
+    { secao:"Materiais de PDV", itens:[
+      ["Wobbler, stopper ou dangler presentes e em bom estado",2],
+      ["Display / ponta de gôndola montado conforme orientação (se aplicável)",3],
+      ["Materiais sem rasuras, dobras ou validade expirada",2],
+      ["Ilha / cross merchandising executado (se aplicável)",2],
+    ]},
+    { secao:"Integridade dos produtos", itens:[
+      ["Embalagens sem amassados, vazamentos ou danos visíveis",3],
+      ["Ausência de produtos vencidos ou próximos ao vencimento",4],
+      ["Temperatura do freezer aparentemente adequada",3],
+      ["Produtos armazenados corretamente (sem produto de outra marca no espaço EasyChef)",2],
+    ]},
+    { secao:"Relacionamento e sell-out", itens:[
+      ["Alinhamento realizado com gerente ou responsável pelo setor",2],
+      ["Pedido de reposição negociado ou gerado na visita",3],
+      ["Ações de sell-out ou campanha apresentadas ao PDV",2],
+      ["Feedback sobre campanhas de incentivo a repositores coletado",2],
+      ["Gerente ou repositor conhece o mix EasyChef e os diferenciais",2],
+    ]},
+  ],
+
+  perfectStoreMin: 90 // % mínimo para "Loja Perfeita"
+};
+
+/* =========================================================================
+   ESTADO
+   ========================================================================= */
+const KEY = "easychef_pdv_v1";
+let state = loadState();
+
+function blankState(){
+  return {
+    meta:{ analista:"", data:new Date().toISOString().slice(0,10), pdv:"", canal:"", cidade:"",
+           distribuidor:"", contato:"", telefone:"", regional:"", obs:"", gps:"" },
+    checklist:{},        // "secao||item" -> "C"|"N"|"X"
+    obsSecao:{},         // "secao" -> texto
+    competidores:{},     // "categoria||marca" -> {share,preco,ativacao,obs}
+    customBrands:{},     // "categoria" -> [marcas avulsas]
+    oportunidades:[],    // {tipo,desc,prio,resp}
+    treino:"", treinoObs:"", proximos:""
+  };
+}
+function loadState(){
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.meta) return s; }catch(e){}
+  return blankState();
+}
+function save(){
+  try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+}
+
+/* =========================================================================
+   UTIL
+   ========================================================================= */
+const $ = (s,el=document)=>el.querySelector(s);
+const el = (tag,cls,html)=>{const e=document.createElement(tag); if(cls)e.className=cls; if(html!=null)e.innerHTML=html; return e;};
+const slug = s => s.replace(/\|/g,"_");
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),2200); }
+
+/* =========================================================================
+   RENDER
+   ========================================================================= */
+const formEl = $("#form");
+
+function makeCard(idx,title,bodyEl,collapsed=false){
+  const card = el("section","card"+(collapsed?" collapsed":""));
+  const head = el("header"); head.tabIndex=0; head.setAttribute("role","button");
+  head.appendChild(el("span","ix", idx));
+  head.appendChild(el("h2",null,title));
+  const ss = el("span","secscore",""); ss.dataset.sec=title; head.appendChild(ss);
+  head.appendChild(el("span","chev","▾"));
+  const toggle=()=>card.classList.toggle("collapsed");
+  head.addEventListener("click",toggle);
+  head.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){e.preventDefault();toggle();}});
+  card.appendChild(head);
+  const body=el("div","body"); body.appendChild(bodyEl); card.appendChild(body);
+  return card;
+}
+
+/* ---- 1. Dados da visita ---- */
+function metaSection(){
+  const wrap = el("div");
+  const f = (key,label,type="text",required=false,opts=null)=>{
+    const fl=el("div","field");
+    const lb=el("label","lbl"+(required?" req":"")); lb.textContent=label; lb.setAttribute("for","m_"+key); fl.appendChild(lb);
+    let input;
+    if(opts){
+      input=el("select"); input.appendChild(el("option",null,"Selecione…"));
+      opts.forEach(o=>{const op=el("option",null,o); op.value=o; input.appendChild(op);});
+    } else { input=el(type==="textarea"?"textarea":"input"); if(type!=="textarea") input.type=type; }
+    input.id="m_"+key; input.value=state.meta[key]||"";
+    input.addEventListener("input",()=>{ state.meta[key]=input.value; save(); });
+    fl.appendChild(input); return {fl,input};
+  };
+  const g=el("div","grid2");
+  g.appendChild(f("analista","Analista / Promotor","text",true).fl);
+  g.appendChild(f("data","Data da visita","date",true).fl);
+  g.appendChild(f("pdv","Nome do PDV","text",true).fl);
+  g.appendChild(f("canal","Canal","select",false,CONFIG.canais).fl);
+  g.appendChild(f("cidade","Cidade / Região").fl);
+  g.appendChild(f("regional","Regional responsável","select",false,CONFIG.regionais).fl);
+  g.appendChild(f("distribuidor","Distribuidor responsável").fl);
+  g.appendChild(f("contato","Contato em loja").fl);
+  g.appendChild(f("telefone","Telefone / WhatsApp","tel").fl);
+  wrap.appendChild(g);
+
+  // GPS
+  const gpsField=el("div","field");
+  gpsField.appendChild(el("label","lbl","Localização (auditoria da visita)"));
+  const box=el("div","gpsbox");
+  const btn=el("button","btn btn-ghost","📍 Capturar localização");
+  const val=el("span","val", state.meta.gps?("✓ "+state.meta.gps):"Opcional — confirma que você esteve na loja");
+  btn.type="button";
+  btn.addEventListener("click",()=>{
+    if(!navigator.geolocation){ toast("GPS indisponível neste aparelho"); return; }
+    val.textContent="Localizando…";
+    navigator.geolocation.getCurrentPosition(p=>{
+      state.meta.gps = p.coords.latitude.toFixed(6)+","+p.coords.longitude.toFixed(6);
+      val.textContent="✓ "+state.meta.gps; save();
+    },()=>{ val.textContent="Não foi possível obter o GPS (verifique a permissão)"; });
+  });
+  box.appendChild(btn); box.appendChild(val); gpsField.appendChild(box); wrap.appendChild(gpsField);
+
+  const obs=el("div","field");
+  obs.appendChild(el("label","lbl","Observações gerais da loja"));
+  const ta=el("textarea"); ta.value=state.meta.obs||"";
+  ta.addEventListener("input",()=>{state.meta.obs=ta.value;save();}); obs.appendChild(ta); wrap.appendChild(obs);
+  return wrap;
+}
+
+/* ---- Scored checklist sections ---- */
+function checklistSection(sec){
+  const wrap=el("div");
+  sec.itens.forEach(([q,pts])=>{
+    const key=sec.secao+"||"+q;
+    const item=el("div","item");
+    const qrow=el("div","q");
+    qrow.appendChild(el("span","pts",pts+" pt"+(pts>1?"s":"")));
+    qrow.appendChild(el("span",null,q));
+    item.appendChild(qrow);
+    const seg=el("div","seg");
+    [["C","Conforme"],["N","Não conforme"],["X","N/A"]].forEach(([v,txt])=>{
+      const b=el("button",null,txt); b.type="button"; b.dataset.v=v;
+      if(state.checklist[key]===v) b.classList.add("on");
+      b.addEventListener("click",()=>{
+        const cur=state.checklist[key];
+        if(cur===v){ delete state.checklist[key]; } else { state.checklist[key]=v; }
+        seg.querySelectorAll("button").forEach(x=>x.classList.remove("on"));
+        if(state.checklist[key]) b.classList.add("on");
+        save(); updateScore();
+      });
+      seg.appendChild(b);
+    });
+    item.appendChild(seg); wrap.appendChild(item);
+  });
+  const obs=el("div","field");
+  obs.appendChild(el("label","lbl","Observações — "+sec.secao));
+  const ta=el("textarea"); ta.value=state.obsSecao[sec.secao]||"";
+  ta.addEventListener("input",()=>{state.obsSecao[sec.secao]=ta.value;save();}); obs.appendChild(ta);
+  wrap.appendChild(obs);
+  return wrap;
+}
+
+/* ---- Competitor module (conditional) ---- */
+function brandPanel(cat,marca){
+  const key=cat+"||"+marca;
+  if(!state.competidores[key]) state.competidores[key]={share:"",preco:"",ativacao:"",obs:""};
+  const d=state.competidores[key];
+  const p=el("div","brandpanel");
+  p.appendChild(el("div","pname",marca));
+  const g=el("div","grid2");
+  // share
+  const fShare=el("div","field"); fShare.style.margin="0";
+  fShare.appendChild(el("label","lbl","Presença / share de freezer"));
+  const sShare=el("select"); sShare.appendChild(el("option",null,"Selecione…"));
+  CONFIG.shareOpcoes.forEach(o=>{const op=el("option",null,o);op.value=o;if(d.share===o)op.selected=true;sShare.appendChild(op);});
+  sShare.addEventListener("change",()=>{d.share=sShare.value;save();}); fShare.appendChild(sShare);
+  // ativacao
+  const fAt=el("div","field"); fAt.style.margin="0";
+  fAt.appendChild(el("label","lbl","Ativação / material no PDV"));
+  const sAt=el("select"); sAt.appendChild(el("option",null,"Selecione…"));
+  CONFIG.ativacaoOpcoes.forEach(o=>{const op=el("option",null,o);op.value=o;if(d.ativacao===o)op.selected=true;sAt.appendChild(op);});
+  sAt.addEventListener("change",()=>{d.ativacao=sAt.value;save();}); fAt.appendChild(sAt);
+  g.appendChild(fShare); g.appendChild(fAt); p.appendChild(g);
+  // preco
+  const fP=el("div","field");
+  fP.appendChild(el("label","lbl","Preço referência (R$)"));
+  const iP=el("input"); iP.type="text"; iP.inputMode="decimal"; iP.placeholder="ex: 15,90"; iP.value=d.preco||"";
+  iP.addEventListener("input",()=>{d.preco=iP.value;save();}); fP.appendChild(iP); p.appendChild(fP);
+  // obs
+  const fO=el("div","field");
+  fO.appendChild(el("label","lbl","Observações"));
+  const tO=el("textarea"); tO.value=d.obs||""; tO.addEventListener("input",()=>{d.obs=tO.value;save();}); fO.appendChild(tO);
+  p.appendChild(fO);
+  return p;
+}
+
+function competitorSection(){
+  const wrap=el("div");
+  wrap.appendChild(el("p","hint","Abra a categoria, marque as marcas que avaliou e preencha os dados que aparecem para cada uma."));
+
+  Object.keys(CONFIG.marcasPorCategoria).forEach(cat=>{
+    const allBrands = [...CONFIG.marcasPorCategoria[cat], ...(state.customBrands[cat]||[])];
+    const catEl=el("div","cat");
+    const head=el("div","cathead");
+    head.appendChild(el("span","name",cat));
+    const count=el("span","count","0");
+    head.appendChild(count);
+    head.appendChild(el("span","chev","▾"));
+    head.addEventListener("click",()=>catEl.classList.toggle("open"));
+    catEl.appendChild(head);
+
+    const body=el("div","catbody");
+    const grid=el("div","brandgrid");
+    const panelHost=el("div");
+
+    const refreshCount=()=>{
+      const n=allBrandsNow(cat).filter(m=>state.competidores[cat+"||"+m]&&isMarked(cat,m)).length;
+      count.textContent=n; count.classList.toggle("show",n>0);
+    };
+    const marked=new Set(Object.keys(state.competidores).filter(k=>k.startsWith(cat+"||")).map(k=>k.split("||")[1]));
+
+    function renderBrand(marca){
+      const chk=el("label","brandchk"+(marked.has(marca)?" checked":""));
+      const cb=el("input"); cb.type="checkbox"; cb.checked=marked.has(marca);
+      chk.appendChild(cb); chk.appendChild(el("span",null,marca));
+      const host=el("div"); // panel host for this brand
+      if(marked.has(marca)) host.appendChild(brandPanel(cat,marca));
+      cb.addEventListener("change",()=>{
+        const key=cat+"||"+marca;
+        if(cb.checked){
+          marked.add(marca); chk.classList.add("checked");
+          host.innerHTML=""; host.appendChild(brandPanel(cat,marca));
+        }else{
+          marked.delete(marca); chk.classList.remove("checked");
+          delete state.competidores[key]; host.innerHTML="";
+        }
+        save(); refreshCount();
+      });
+      grid.appendChild(chk);
+      panelHost.appendChild(host);
+    }
+    function allBrandsNow(c){ return [...CONFIG.marcasPorCategoria[c], ...(state.customBrands[c]||[])]; }
+    function isMarked(c,m){ return marked.has(m); }
+
+    allBrands.forEach(renderBrand);
+    body.appendChild(grid);
+    body.appendChild(panelHost);
+
+    // add custom brand
+    const add=el("div","addbrand");
+    const inp=el("input"); inp.type="text"; inp.placeholder="Outra marca…";
+    const ab=el("button","btn btn-ghost","Adicionar"); ab.type="button";
+    ab.addEventListener("click",()=>{
+      const v=inp.value.trim(); if(!v) return;
+      if(!state.customBrands[cat]) state.customBrands[cat]=[];
+      if(allBrandsNow(cat).map(x=>x.toLowerCase()).includes(v.toLowerCase())){ toast("Marca já existe na lista"); return; }
+      state.customBrands[cat].push(v); save();
+      renderBrand(v); inp.value="";
+    });
+    add.appendChild(inp); add.appendChild(ab); body.appendChild(add);
+
+    catEl.appendChild(body); wrap.appendChild(catEl);
+    refreshCount();
+  });
+
+  const obs=el("div","field");
+  obs.appendChild(el("label","lbl","Anotações gerais sobre concorrência"));
+  const ta=el("textarea"); ta.value=state.obsSecao["__concorrencia"]||"";
+  ta.addEventListener("input",()=>{state.obsSecao["__concorrencia"]=ta.value;save();}); obs.appendChild(ta);
+  wrap.appendChild(obs);
+  return wrap;
+}
+
+/* ---- Opportunities ---- */
+function oppSection(){
+  const wrap=el("div");
+  const host=el("div"); wrap.appendChild(host);
+  function renderOpp(o,i){
+    const box=el("div","opp");
+    const del=el("button","del","✕"); del.type="button";
+    del.addEventListener("click",()=>{ state.oportunidades.splice(i,1); save(); rebuild(); });
+    box.appendChild(del);
+    const g=el("div","grid2");
+    // tipo
+    const fT=el("div","field"); fT.style.margin="0"; fT.appendChild(el("label","lbl","Tipo"));
+    const sT=el("select"); sT.appendChild(el("option",null,"Selecione…"));
+    CONFIG.oppTipos.forEach(t=>{const op=el("option",null,t);op.value=t;if(o.tipo===t)op.selected=true;sT.appendChild(op);});
+    sT.addEventListener("change",()=>{o.tipo=sT.value;save();}); fT.appendChild(sT);
+    // prioridade
+    const fP=el("div","field"); fP.style.margin="0"; fP.appendChild(el("label","lbl","Prioridade"));
+    const sP=el("select"); sP.appendChild(el("option",null,"Selecione…"));
+    CONFIG.prioridades.forEach(t=>{const op=el("option",null,t);op.value=t;if(o.prio===t)op.selected=true;sP.appendChild(op);});
+    sP.addEventListener("change",()=>{o.prio=sP.value;save();}); fP.appendChild(sP);
+    g.appendChild(fT); g.appendChild(fP); box.appendChild(g);
+    // descricao
+    const fD=el("div","field"); fD.appendChild(el("label","lbl","Descrição"));
+    const tD=el("textarea"); tD.value=o.desc||""; tD.addEventListener("input",()=>{o.desc=tD.value;save();}); fD.appendChild(tD); box.appendChild(fD);
+    // responsavel
+    const fR=el("div","field"); fR.appendChild(el("label","lbl","Responsável sugerido"));
+    const sR=el("select"); sR.appendChild(el("option",null,"Selecione…"));
+    CONFIG.responsaveis.forEach(t=>{const op=el("option",null,t);op.value=t;if(o.resp===t)op.selected=true;sR.appendChild(op);});
+    sR.addEventListener("change",()=>{o.resp=sR.value;save();}); fR.appendChild(sR); box.appendChild(fR);
+    host.appendChild(box);
+  }
+  function rebuild(){ host.innerHTML=""; state.oportunidades.forEach(renderOpp); }
+  rebuild();
+  const add=el("button","btn btn-ghost btn-block","+ Adicionar oportunidade");
+  add.type="button"; add.style.marginTop="12px";
+  add.addEventListener("click",()=>{ state.oportunidades.push({tipo:"",desc:"",prio:"",resp:""}); save(); rebuild(); });
+  wrap.appendChild(add);
+  return wrap;
+}
+
+/* ---- Training / next steps ---- */
+function closingSection(){
+  const wrap=el("div");
+  const fT=el("div","field");
+  fT.appendChild(el("label","lbl","Treinamento realizado nesta visita?"));
+  const sT=el("select"); ["","Sim","Não"].forEach(o=>{const op=el("option",null,o||"Selecione…");op.value=o;if(state.treino===o)op.selected=true;sT.appendChild(op);});
+  sT.addEventListener("change",()=>{state.treino=sT.value;save();}); fT.appendChild(sT); wrap.appendChild(fT);
+  const fO=el("div","field"); fO.appendChild(el("label","lbl","Treinamento — observações"));
+  const tO=el("textarea"); tO.value=state.treinoObs||""; tO.addEventListener("input",()=>{state.treinoObs=tO.value;save();}); fO.appendChild(tO); wrap.appendChild(fO);
+  const fN=el("div","field"); fN.appendChild(el("label","lbl","Anotações finais / próximos passos"));
+  const tN=el("textarea"); tN.value=state.proximos||""; tN.addEventListener("input",()=>{state.proximos=tN.value;save();}); fN.appendChild(tN); wrap.appendChild(fN);
+  return wrap;
+}
+
+/* =========================================================================
+   BUILD FORM
+   ========================================================================= */
+function buildForm(){
+  formEl.innerHTML="";
+  formEl.appendChild(makeCard("i","Dados da visita",metaSection()));
+  let n=1;
+  CONFIG.checklist.forEach(sec=>{
+    formEl.appendChild(makeCard(String(n++),sec.secao,checklistSection(sec),true));
+  });
+  formEl.appendChild(makeCard(String(n++),"Concorrência por categoria",competitorSection(),true));
+  formEl.appendChild(makeCard(String(n++),"Oportunidades de ativação",oppSection(),true));
+  formEl.appendChild(makeCard(String(n++),"Treinamento e próximos passos",closingSection(),true));
+  updateScore();
+}
+
+/* =========================================================================
+   SCORE
+   ========================================================================= */
+function computeScores(){
+  const perSec={}; let totGot=0, totMax=0, answered=0;
+  CONFIG.checklist.forEach(sec=>{
+    let got=0,max=0,ans=0;
+    sec.itens.forEach(([q,pts])=>{
+      const v=state.checklist[sec.secao+"||"+q];
+      if(v==="C"){got+=pts;max+=pts;ans++;answered++;}
+      else if(v==="N"){max+=pts;ans++;answered++;}
+      else if(v==="X"){ans++;answered++;} // N/A: out of denominator
+    });
+    perSec[sec.secao]= max>0 ? Math.round(got/max*100) : (ans>0?100:null);
+    totGot+=got; totMax+=max;
+  });
+  const total = totMax>0 ? Math.round(totGot/totMax*100) : null;
+  return {perSec,total,answered};
+}
+function updateScore(){
+  const {perSec,total,answered}=computeScores();
+  const pct=$("#scorePct"), fill=$("#ringFill");
+  const C=2*Math.PI*27;
+  if(total==null){ pct.textContent="—"; fill.style.strokeDashoffset=C; }
+  else{ pct.textContent=total+"%"; fill.style.strokeDashoffset=C*(1-total/100); }
+  $("#scoreItems").textContent=answered+" "+(answered===1?"item avaliado":"itens avaliados");
+  const badge=$("#storeBadge");
+  if(total==null){ badge.textContent="Loja Perfeita: pendente"; badge.classList.remove("ok"); }
+  else if(total>=CONFIG.perfectStoreMin){ badge.textContent="✓ Loja Perfeita"; badge.classList.add("ok"); }
+  else{ badge.textContent="Loja Perfeita: "+total+"% (meta "+CONFIG.perfectStoreMin+"%)"; badge.classList.remove("ok"); }
+  // per-section labels
+  document.querySelectorAll(".secscore").forEach(s=>{
+    const v=perSec[s.dataset.sec];
+    s.textContent = (v==null)?"" : v+"%";
+  });
+}
+
+/* =========================================================================
+   EXPORT (Power BI friendly: 3 CSVs + JSON, ligados por visita_id)
+   ========================================================================= */
+function csvCell(v){ v=(v==null?"":String(v)); return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
+function toCSV(rows){ return rows.map(r=>r.map(csvCell).join(",")).join("\r\n"); }
+function download(name,text){
+  const blob=new Blob(["\uFEFF"+text],{type:"text/csv;charset=utf-8;"});
+  const url=URL.createObjectURL(blob); const a=document.createElement("a");
+  a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+function visitaId(){
+  const d=(state.meta.data||"").replace(/-/g,"");
+  const p=(state.meta.pdv||"PDV").replace(/[^a-zA-Z0-9]/g,"").slice(0,12)||"PDV";
+  const t=Date.now().toString().slice(-5);
+  return d+"_"+p+"_"+t;
+}
+function validate(){
+  const miss=[];
+  if(!state.meta.analista.trim()) miss.push(["m_analista","Analista / Promotor"]);
+  if(!state.meta.data) miss.push(["m_data","Data da visita"]);
+  if(!state.meta.pdv.trim()) miss.push(["m_pdv","Nome do PDV"]);
+  return miss;
+}
+function exportAll(){
+  const miss=validate();
+  if(miss.length){
+    document.querySelectorAll(".missing").forEach(e=>e.classList.remove("missing"));
+    miss.forEach(([id])=>{const e=document.getElementById(id); if(e){e.classList.add("missing"); }});
+    $("#form").firstChild.classList.remove("collapsed");
+    document.getElementById(miss[0][0]).scrollIntoView({behavior:"smooth",block:"center"});
+    toast("Preencha: "+miss.map(m=>m[1]).join(", "));
+    return;
+  }
+  const vid=visitaId();
+  const {perSec,total}=computeScores();
+
+  /* --- visitas.csv (wide) --- */
+  const head=["visita_id","timestamp","analista","data","pdv","canal","cidade","regional","distribuidor","contato","telefone","gps","obs_loja","score_total"];
+  CONFIG.checklist.forEach(sec=> head.push("score_"+slugcol(sec.secao)) );
+  CONFIG.checklist.forEach(sec=> sec.itens.forEach(([q])=> head.push(slugcol(sec.secao)+"__"+slugcol(q)) ));
+  CONFIG.checklist.forEach(sec=> head.push("obs_"+slugcol(sec.secao)) );
+  head.push("treino","treino_obs","proximos_passos","obs_concorrencia");
+
+  const row=[vid,new Date().toISOString(),state.meta.analista,state.meta.data,state.meta.pdv,state.meta.canal,
+    state.meta.cidade,state.meta.regional,state.meta.distribuidor,state.meta.contato,state.meta.telefone,
+    state.meta.gps,state.meta.obs, total==null?"":total];
+  CONFIG.checklist.forEach(sec=> row.push(perSec[sec.secao]==null?"":perSec[sec.secao]) );
+  CONFIG.checklist.forEach(sec=> sec.itens.forEach(([q])=>{
+    const v=state.checklist[sec.secao+"||"+q];
+    row.push(v==="C"?"Conforme":v==="N"?"Não conforme":v==="X"?"N/A":"");
+  }));
+  CONFIG.checklist.forEach(sec=> row.push(state.obsSecao[sec.secao]||"") );
+  row.push(state.treino,state.treinoObs,state.proximos,state.obsSecao["__concorrencia"]||"");
+  download(vid+"__visitas.csv", toCSV([head,row]));
+
+  /* --- concorrencia.csv (long) --- */
+  const cHead=["visita_id","pdv","data","categoria","marca","share_freezer","preco_referencia","ativacao_pdv","observacoes"];
+  const cRows=[cHead];
+  Object.keys(state.competidores).forEach(k=>{
+    const [cat,marca]=k.split("||"); const d=state.competidores[k];
+    cRows.push([vid,state.meta.pdv,state.meta.data,cat,marca,d.share,d.preco,d.ativacao,d.obs]);
+  });
+  download(vid+"__concorrencia.csv", toCSV(cRows));
+
+  /* --- oportunidades.csv (long) --- */
+  const oHead=["visita_id","pdv","data","tipo","descricao","prioridade","responsavel"];
+  const oRows=[oHead];
+  state.oportunidades.forEach(o=> oRows.push([vid,state.meta.pdv,state.meta.data,o.tipo,o.desc,o.prio,o.resp]) );
+  download(vid+"__oportunidades.csv", toCSV(oRows));
+
+  /* --- backup JSON --- */
+  download(vid+"__backup.json", JSON.stringify({visita_id:vid,exportado:new Date().toISOString(),...state},null,2));
+
+  toast("4 arquivos exportados — visita "+vid);
+}
+function slugcol(s){
+  return s.toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,48);
+}
+
+/* =========================================================================
+   ACTIONS
+   ========================================================================= */
+$("#btnExport").addEventListener("click",exportAll);
+$("#btnClear").addEventListener("click",()=>{
+  if(confirm("Limpar todos os dados desta visita? Exporte antes se ainda não salvou.")){
+    state=blankState(); save(); buildForm();
+    window.scrollTo({top:0,behavior:"smooth"}); toast("Visita limpa");
+  }
+});
+
+/* init */
+buildForm();
+</script>
+</body>
+</html>
