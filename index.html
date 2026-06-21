@@ -138,6 +138,24 @@
   .btn-primary:active{background:var(--primary-d)}
   .btn-ghost{background:var(--surface); color:var(--primary); border:1px solid var(--line)}
   .btn-block{width:100%}
+  /* ---------- Fotos ---------- */
+  .ctxrow{display:flex; flex-wrap:wrap; gap:8px; margin-top:6px}
+  .ctxbtn{appearance:none; font-family:inherit; font-size:13px; font-weight:700; cursor:pointer;
+    border:1px dashed var(--primary); color:var(--primary); background:#FF6B000d;
+    border-radius:999px; padding:8px 13px; display:inline-flex; align-items:center; gap:6px}
+  .ctxbtn:active{transform:scale(.97)}
+  .gallery{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px}
+  @media(max-width:480px){.gallery{grid-template-columns:repeat(2,1fr)}}
+  .thumb{position:relative; border-radius:10px; overflow:hidden; border:1px solid var(--line);
+    background:var(--surface-2); aspect-ratio:1/1}
+  .thumb img{width:100%; height:100%; object-fit:cover; display:block}
+  .thumb .cap{position:absolute; left:0; right:0; bottom:0; font-size:10.5px; font-weight:700; color:#fff;
+    background:linear-gradient(transparent,rgba(0,0,0,.7)); padding:14px 6px 5px; line-height:1.15}
+  .thumb .rm{position:absolute; top:5px; right:5px; width:24px; height:24px; border:none; cursor:pointer;
+    background:rgba(0,0,0,.55); color:#fff; border-radius:50%; font-size:14px; line-height:24px; padding:0}
+  .brandfoto{margin-top:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+  .brandfoto .mini{width:54px; height:54px; border-radius:8px; object-fit:cover; border:1px solid var(--line)}
+  .brandfoto .rmmini{background:none; border:none; color:var(--bad); font-size:13px; font-weight:700; cursor:pointer}
   /* ---------- Action dock ---------- */
   .dock{position:fixed; left:0; right:0; bottom:0; z-index:60;
     background:rgba(255,255,255,.92); backdrop-filter:blur(8px); border-top:1px solid var(--line);
@@ -305,11 +323,12 @@ function blankState(){
     competidores:{},     // "categoria||marca" -> {share,preco,ativacao,obs}
     customBrands:{},     // "categoria" -> [marcas avulsas]
     oportunidades:[],    // {tipo,desc,prio,resp}
+    fotos:[],            // {id,contexto,brandKey} (blob fica no IndexedDB)
     treino:"", treinoObs:"", proximos:""
   };
 }
 function loadState(){
-  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.meta) return s; }catch(e){}
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.meta){ if(!s.fotos) s.fotos=[]; return s; } }catch(e){}
   return blankState();
 }
 function save(){
@@ -323,6 +342,95 @@ const $ = (s,el=document)=>el.querySelector(s);
 const el = (tag,cls,html)=>{const e=document.createElement(tag); if(cls)e.className=cls; if(html!=null)e.innerHTML=html; return e;};
 const slug = s => s.replace(/\|/g,"_");
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),2200); }
+
+/* =========================================================================
+   FOTOS — IndexedDB, compressão e cache de miniaturas
+   ========================================================================= */
+let _db=null;
+function idbOpen(){
+  return new Promise(res=>{
+    try{
+      const r=indexedDB.open("easychef_fotos",1);
+      r.onupgradeneeded=()=>{ if(!r.result.objectStoreNames.contains("blobs")) r.result.createObjectStore("blobs"); };
+      r.onsuccess=()=>{ _db=r.result; res(true); };
+      r.onerror=()=>res(false);
+    }catch(e){ res(false); }
+  });
+}
+function idbTx(mode){ return _db.transaction("blobs",mode).objectStore("blobs"); }
+function idbPut(id,blob){ return new Promise(res=>{ try{ const rq=idbTx("readwrite").put(blob,id); rq.onsuccess=()=>res(true); rq.onerror=()=>res(false);}catch(e){res(false);} }); }
+function idbGet(id){ return new Promise(res=>{ try{ const rq=idbTx("readonly").get(id); rq.onsuccess=()=>res(rq.result||null); rq.onerror=()=>res(null);}catch(e){res(null);} }); }
+function idbDel(id){ return new Promise(res=>{ try{ const rq=idbTx("readwrite").delete(id); rq.onsuccess=()=>res(true); rq.onerror=()=>res(false);}catch(e){res(false);} }); }
+function idbClear(){ return new Promise(res=>{ try{ const rq=idbTx("readwrite").clear(); rq.onsuccess=()=>res(true); rq.onerror=()=>res(false);}catch(e){res(false);} }); }
+
+const photoURL={}; // id -> objectURL (miniatura em tela)
+
+function compressImage(file,maxDim=1280,quality=0.55){
+  return new Promise((res,rej)=>{
+    const img=new Image(); const url=URL.createObjectURL(file);
+    img.onload=()=>{
+      let w=img.naturalWidth, h=img.naturalHeight;
+      const s=Math.min(1, maxDim/Math.max(w,h)); w=Math.round(w*s); h=Math.round(h*s);
+      const c=document.createElement("canvas"); c.width=w; c.height=h;
+      c.getContext("2d").drawImage(img,0,0,w,h);
+      URL.revokeObjectURL(url);
+      c.toBlob(b=> b?res(b):rej(new Error("blob")), "image/jpeg", quality);
+    };
+    img.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error("img")); };
+    img.src=url;
+  });
+}
+async function addPhoto(file,contexto,brandKey){
+  try{
+    const blob=await compressImage(file);
+    const id="f_"+Date.now()+"_"+Math.random().toString(36).slice(2,7);
+    await idbPut(id,blob);
+    photoURL[id]=URL.createObjectURL(blob);
+    state.fotos.push({id,contexto,brandKey:brandKey||""});
+    save();
+    return id;
+  }catch(e){ toast("Não foi possível processar a foto"); return null; }
+}
+async function removePhoto(id){
+  await idbDel(id);
+  if(photoURL[id]){ URL.revokeObjectURL(photoURL[id]); delete photoURL[id]; }
+  state.fotos=state.fotos.filter(f=>f.id!==id); save();
+}
+async function loadPhotoCache(){
+  for(const f of state.fotos){
+    if(photoURL[f.id]) continue;
+    const blob=await idbGet(f.id);
+    if(blob) photoURL[f.id]=URL.createObjectURL(blob);
+  }
+}
+
+/* ---- ZIP mínimo (método STORE, sem dependências, funciona offline) ---- */
+const _crcTable=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=_crcTable[(c^u8[i])&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function _u16(n){return [n&0xFF,(n>>>8)&0xFF];}
+function _u32(n){return [n&0xFF,(n>>>8)&0xFF,(n>>>16)&0xFF,(n>>>24)&0xFF];}
+async function buildZip(files){ // files: [{name, data:Uint8Array}]
+  const enc=new TextEncoder();
+  let offset=0; const locals=[]; const central=[];
+  for(const f of files){
+    const nameBytes=enc.encode(f.name);
+    const crc=crc32(f.data); const sz=f.data.length;
+    const local=[].concat(_u32(0x04034b50),_u16(20),_u16(0),_u16(0),_u16(0),_u16(0),
+      _u32(crc),_u32(sz),_u32(sz),_u16(nameBytes.length),_u16(0));
+    const localHead=new Uint8Array(local);
+    locals.push(localHead,nameBytes,f.data);
+    const cen=[].concat(_u32(0x02014b50),_u16(20),_u16(20),_u16(0),_u16(0),_u16(0),_u16(0),
+      _u32(crc),_u32(sz),_u32(sz),_u16(nameBytes.length),_u16(0),_u16(0),_u16(0),_u16(0),
+      _u32(0),_u32(offset));
+    central.push(new Uint8Array(cen),nameBytes);
+    offset+=localHead.length+nameBytes.length+sz;
+  }
+  const cenStart=offset; let cenSize=0; central.forEach(c=>cenSize+=c.length);
+  const eocd=new Uint8Array([].concat(_u32(0x06054b50),_u16(0),_u16(0),
+    _u16(files.length),_u16(files.length),_u32(cenSize),_u32(cenStart),_u16(0)));
+  const parts=[...locals,...central,eocd];
+  return new Blob(parts,{type:"application/zip"});
+}
 
 /* =========================================================================
    RENDER
@@ -459,7 +567,60 @@ function brandPanel(cat,marca){
   fO.appendChild(el("label","lbl","Observações"));
   const tO=el("textarea"); tO.value=d.obs||""; tO.addEventListener("input",()=>{d.obs=tO.value;save();}); fO.appendChild(tO);
   p.appendChild(fO);
+  // foto do concorrente (1 por marca)
+  const fF=el("div","field");
+  fF.appendChild(el("label","lbl","Foto da execução do concorrente"));
+  const host=el("div","brandfoto");
+  const renderBF=()=>{
+    host.innerHTML="";
+    const f=state.fotos.find(x=>x.brandKey===key);
+    if(f && photoURL[f.id]){
+      const im=el("img","mini"); im.src=photoURL[f.id]; host.appendChild(im);
+      const rm=el("button","rmmini","Remover foto"); rm.type="button";
+      rm.addEventListener("click",async()=>{ await removePhoto(f.id); renderBF(); });
+      host.appendChild(rm);
+    }else{
+      const b=el("button","ctxbtn","📷 Adicionar foto"); b.type="button";
+      const inp=el("input"); inp.type="file"; inp.accept="image/*"; inp.style.display="none";
+      inp.addEventListener("change",async()=>{ if(inp.files[0]){ await addPhoto(inp.files[0],"Concorrente: "+marca,key); renderBF(); } });
+      b.addEventListener("click",()=>inp.click());
+      host.appendChild(b); host.appendChild(inp);
+    }
+  };
+  renderBF(); fF.appendChild(host); p.appendChild(fF);
   return p;
+}
+
+function photoSection(){
+  const CONTEXTOS=["Gôndola / freezer","Ponto extra","Preço / etiqueta","Material de PDV","Ruptura","Outra"];
+  const wrap=el("div");
+  wrap.appendChild(el("p","hint","Registre evidências da execução. As fotos são reduzidas no aparelho e saem na exportação dentro da pasta /fotos do .zip."));
+  const ctx=el("div","ctxrow");
+  const gallery=el("div","gallery");
+
+  function renderGallery(){
+    gallery.innerHTML="";
+    state.fotos.filter(f=>!f.brandKey).forEach(f=>{
+      const t=el("div","thumb");
+      if(photoURL[f.id]){ const im=el("img"); im.src=photoURL[f.id]; im.alt=f.contexto; t.appendChild(im); }
+      t.appendChild(el("div","cap",f.contexto));
+      const rm=el("button","rm","✕"); rm.type="button";
+      rm.addEventListener("click",async()=>{ await removePhoto(f.id); renderGallery(); });
+      t.appendChild(rm); gallery.appendChild(t);
+    });
+  }
+  CONTEXTOS.forEach(c=>{
+    const b=el("button","ctxbtn","📷 "+c); b.type="button";
+    const inp=el("input"); inp.type="file"; inp.accept="image/*"; inp.multiple=true; inp.style.display="none";
+    inp.addEventListener("change",async()=>{
+      for(const file of inp.files){ await addPhoto(file,c,""); }
+      inp.value=""; renderGallery();
+    });
+    b.addEventListener("click",()=>inp.click());
+    ctx.appendChild(b); ctx.appendChild(inp);
+  });
+  wrap.appendChild(ctx); wrap.appendChild(gallery); renderGallery();
+  return wrap;
 }
 
 function competitorSection(){
@@ -603,6 +764,7 @@ function buildForm(){
   CONFIG.checklist.forEach(sec=>{
     formEl.appendChild(makeCard(String(n++),sec.secao,checklistSection(sec),true));
   });
+  formEl.appendChild(makeCard(String(n++),"Fotos da execução",photoSection(),true));
   formEl.appendChild(makeCard(String(n++),"Concorrência por categoria",competitorSection(),true));
   formEl.appendChild(makeCard(String(n++),"Oportunidades de ativação",oppSection(),true));
   formEl.appendChild(makeCard(String(n++),"Treinamento e próximos passos",closingSection(),true));
@@ -670,7 +832,7 @@ function validate(){
   if(!state.meta.pdv.trim()) miss.push(["m_pdv","Nome do PDV"]);
   return miss;
 }
-function exportAll(){
+async function exportAll(){
   const miss=validate();
   if(miss.length){
     document.querySelectorAll(".missing").forEach(e=>e.classList.remove("missing"));
@@ -680,47 +842,85 @@ function exportAll(){
     toast("Preencha: "+miss.map(m=>m[1]).join(", "));
     return;
   }
-  const vid=visitaId();
-  const {perSec,total}=computeScores();
+  const btn=$("#btnExport"); btn.disabled=true; const lbl=btn.textContent; btn.textContent="Gerando…";
+  try{
+    const vid=visitaId();
+    const {perSec,total}=computeScores();
+    const enc=new TextEncoder();
+    const zipFiles=[];
+    const addText=(name,txt)=> zipFiles.push({name, data:enc.encode("\uFEFF"+txt)});
 
-  /* --- visitas.csv (wide) --- */
-  const head=["visita_id","timestamp","analista","data","pdv","canal","cidade","regional","distribuidor","contato","telefone","gps","obs_loja","score_total"];
-  CONFIG.checklist.forEach(sec=> head.push("score_"+slugcol(sec.secao)) );
-  CONFIG.checklist.forEach(sec=> sec.itens.forEach(([q])=> head.push(slugcol(sec.secao)+"__"+slugcol(q)) ));
-  CONFIG.checklist.forEach(sec=> head.push("obs_"+slugcol(sec.secao)) );
-  head.push("treino","treino_obs","proximos_passos","obs_concorrencia");
+    /* --- visitas.csv (wide) --- */
+    const head=["visita_id","timestamp","analista","data","pdv","canal","cidade","regional","distribuidor","contato","telefone","gps","obs_loja","score_total"];
+    CONFIG.checklist.forEach(sec=> head.push("score_"+slugcol(sec.secao)) );
+    CONFIG.checklist.forEach(sec=> sec.itens.forEach(([q])=> head.push(slugcol(sec.secao)+"__"+slugcol(q)) ));
+    CONFIG.checklist.forEach(sec=> head.push("obs_"+slugcol(sec.secao)) );
+    head.push("treino","treino_obs","proximos_passos","obs_concorrencia","qtd_fotos");
+    const row=[vid,new Date().toISOString(),state.meta.analista,state.meta.data,state.meta.pdv,state.meta.canal,
+      state.meta.cidade,state.meta.regional,state.meta.distribuidor,state.meta.contato,state.meta.telefone,
+      state.meta.gps,state.meta.obs, total==null?"":total];
+    CONFIG.checklist.forEach(sec=> row.push(perSec[sec.secao]==null?"":perSec[sec.secao]) );
+    CONFIG.checklist.forEach(sec=> sec.itens.forEach(([q])=>{
+      const v=state.checklist[sec.secao+"||"+q];
+      row.push(v==="C"?"Conforme":v==="N"?"Não conforme":v==="X"?"N/A":"");
+    }));
+    CONFIG.checklist.forEach(sec=> row.push(state.obsSecao[sec.secao]||"") );
+    row.push(state.treino,state.treinoObs,state.proximos,state.obsSecao["__concorrencia"]||"",state.fotos.length);
+    addText(vid+"__visitas.csv", toCSV([head,row]));
 
-  const row=[vid,new Date().toISOString(),state.meta.analista,state.meta.data,state.meta.pdv,state.meta.canal,
-    state.meta.cidade,state.meta.regional,state.meta.distribuidor,state.meta.contato,state.meta.telefone,
-    state.meta.gps,state.meta.obs, total==null?"":total];
-  CONFIG.checklist.forEach(sec=> row.push(perSec[sec.secao]==null?"":perSec[sec.secao]) );
-  CONFIG.checklist.forEach(sec=> sec.itens.forEach(([q])=>{
-    const v=state.checklist[sec.secao+"||"+q];
-    row.push(v==="C"?"Conforme":v==="N"?"Não conforme":v==="X"?"N/A":"");
-  }));
-  CONFIG.checklist.forEach(sec=> row.push(state.obsSecao[sec.secao]||"") );
-  row.push(state.treino,state.treinoObs,state.proximos,state.obsSecao["__concorrencia"]||"");
-  download(vid+"__visitas.csv", toCSV([head,row]));
+    /* --- fotos: nomes de arquivo + manifest --- */
+    const fotoName={}; const seq={};
+    state.fotos.forEach(f=>{
+      const ctxs=slugcol(f.contexto)||"foto"; seq[ctxs]=(seq[ctxs]||0)+1;
+      fotoName[f.id]=vid+"__"+ctxs+"_"+seq[ctxs]+".jpg";
+    });
 
-  /* --- concorrencia.csv (long) --- */
-  const cHead=["visita_id","pdv","data","categoria","marca","share_freezer","preco_referencia","ativacao_pdv","observacoes"];
-  const cRows=[cHead];
-  Object.keys(state.competidores).forEach(k=>{
-    const [cat,marca]=k.split("||"); const d=state.competidores[k];
-    cRows.push([vid,state.meta.pdv,state.meta.data,cat,marca,d.share,d.preco,d.ativacao,d.obs]);
-  });
-  download(vid+"__concorrencia.csv", toCSV(cRows));
+    /* --- concorrencia.csv (long) com referência de foto --- */
+    const cHead=["visita_id","pdv","data","categoria","marca","share_freezer","preco_referencia","ativacao_pdv","observacoes","foto_arquivo"];
+    const cRows=[cHead];
+    Object.keys(state.competidores).forEach(k=>{
+      const [cat,marca]=k.split("||"); const d=state.competidores[k];
+      const f=state.fotos.find(x=>x.brandKey===k);
+      cRows.push([vid,state.meta.pdv,state.meta.data,cat,marca,d.share,d.preco,d.ativacao,d.obs, f?("fotos/"+fotoName[f.id]):""]);
+    });
+    addText(vid+"__concorrencia.csv", toCSV(cRows));
 
-  /* --- oportunidades.csv (long) --- */
-  const oHead=["visita_id","pdv","data","tipo","descricao","prioridade","responsavel"];
-  const oRows=[oHead];
-  state.oportunidades.forEach(o=> oRows.push([vid,state.meta.pdv,state.meta.data,o.tipo,o.desc,o.prio,o.resp]) );
-  download(vid+"__oportunidades.csv", toCSV(oRows));
+    /* --- oportunidades.csv (long) --- */
+    const oHead=["visita_id","pdv","data","tipo","descricao","prioridade","responsavel"];
+    const oRows=[oHead];
+    state.oportunidades.forEach(o=> oRows.push([vid,state.meta.pdv,state.meta.data,o.tipo,o.desc,o.prio,o.resp]) );
+    addText(vid+"__oportunidades.csv", toCSV(oRows));
 
-  /* --- backup JSON --- */
-  download(vid+"__backup.json", JSON.stringify({visita_id:vid,exportado:new Date().toISOString(),...state},null,2));
+    /* --- fotos.csv (long) --- */
+    const fHead=["visita_id","pdv","data","contexto","marca","arquivo"];
+    const fRows=[fHead];
+    for(const f of state.fotos){
+      const marca = f.brandKey ? f.brandKey.split("||")[1] : "";
+      fRows.push([vid,state.meta.pdv,state.meta.data,f.contexto,marca,"fotos/"+fotoName[f.id]]);
+    }
+    addText(vid+"__fotos.csv", toCSV(fRows));
 
-  toast("4 arquivos exportados — visita "+vid);
+    /* --- imagens dentro de /fotos --- */
+    for(const f of state.fotos){
+      const blob=await idbGet(f.id);
+      if(blob){ const buf=new Uint8Array(await blob.arrayBuffer()); zipFiles.push({name:"fotos/"+fotoName[f.id], data:buf}); }
+    }
+
+    /* --- backup JSON --- */
+    addText(vid+"__backup.json", JSON.stringify({visita_id:vid,exportado:new Date().toISOString(),...state},null,2));
+
+    /* --- gera e baixa o .zip --- */
+    const zipBlob=await buildZip(zipFiles);
+    const url=URL.createObjectURL(zipBlob);
+    const a=document.createElement("a"); a.href=url; a.download=vid+".zip";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+    toast("Visita "+vid+" exportada ("+state.fotos.length+" foto"+(state.fotos.length===1?"":"s")+")");
+  }catch(e){
+    toast("Erro ao exportar — tente novamente");
+  }finally{
+    btn.disabled=false; btn.textContent=lbl;
+  }
 }
 function slugcol(s){
   return s.toLowerCase()
@@ -734,13 +934,20 @@ function slugcol(s){
 $("#btnExport").addEventListener("click",exportAll);
 $("#btnClear").addEventListener("click",()=>{
   if(confirm("Limpar todos os dados desta visita? Exporte antes se ainda não salvou.")){
-    state=blankState(); save(); buildForm();
-    window.scrollTo({top:0,behavior:"smooth"}); toast("Visita limpa");
+    Object.keys(photoURL).forEach(id=>{ URL.revokeObjectURL(photoURL[id]); delete photoURL[id]; });
+    idbClear().finally(()=>{
+      state=blankState(); save(); buildForm();
+      window.scrollTo({top:0,behavior:"smooth"}); toast("Visita limpa");
+    });
   }
 });
 
 /* init */
-buildForm();
+(async function init(){
+  await idbOpen();
+  await loadPhotoCache();
+  buildForm();
+})();
 </script>
 </body>
 </html>
